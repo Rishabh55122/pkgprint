@@ -21,7 +21,7 @@ from .check import CheckResult, PrintReport, check_dpi, check_color_mode, check_
 from .accessibility import ContrastResult, relative_luminance, contrast_ratio, check_wcag_compliance, suggest_darker_or_lighter
 from .dieline import Panel, rsc_flat_size, mailer_flat_size, panel_layout
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = [
     # units
     "mm_to_inches",
