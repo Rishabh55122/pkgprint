@@ -323,7 +323,7 @@ A client uploads a logo file intended for their US business card (89×51 mm). Be
 
 ## Testing & Quality
 
-`pkgprint` ships with **246 tests**, run in CI on Python 3.9–3.13 for every push. The suite covers:
+`pkgprint` ships with **246 tests**, run in CI on Python 3.10–3.13 for every push. The suite covers:
 
 - Normal operation, edge cases (zero bleed, exact threshold values), and error paths (wrong types, out-of-range inputs, missing files)
 - Both WCAG AA and AAA thresholds for all four normal/large text combinations
