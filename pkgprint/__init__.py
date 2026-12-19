@@ -20,8 +20,9 @@ from .print_specs import add_bleed, safe_margin, trim_size
 from .check import CheckResult, PrintReport, check_dpi, check_color_mode, check_dimensions, full_report
 from .accessibility import ContrastResult, relative_luminance, contrast_ratio, check_wcag_compliance, suggest_darker_or_lighter
 from .dieline import Panel, rsc_flat_size, mailer_flat_size, panel_layout
+from .svg_dieline import dieline_svg
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 __all__ = [
     # units
     "mm_to_inches",
@@ -61,4 +62,5 @@ __all__ = [
     "rsc_flat_size",
     "mailer_flat_size",
     "panel_layout",
+    "dieline_svg",
 ]

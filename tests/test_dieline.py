@@ -70,10 +70,10 @@ class TestRscFlatSize:
 class TestMailerFlatSize:
     def test_known_values(self):
         # flat_w = 2*(200+100)+35 = 635
-        # flat_h = 50 + 200 + 2*25 = 300
+        # flat_h = 50 + 2*25 = 100 (body + top/bottom tuck)
         w, h = mailer_flat_size(200, 100, 50)
         assert w == pytest.approx(635.0)
-        assert h == pytest.approx(300.0)
+        assert h == pytest.approx(100.0)
 
     def test_returns_tuple_of_two_floats(self):
         result = mailer_flat_size(100, 80, 60)
@@ -81,9 +81,9 @@ class TestMailerFlatSize:
         assert len(result) == 2
 
     def test_tuck_allowance_in_height(self):
-        # height = H + L + 2*25 = H + L + 50
+        # height = H + 2*25 = H + 50
         _, h = mailer_flat_size(L, W, H)
-        assert h == pytest.approx(H + L + 50.0)
+        assert h == pytest.approx(H + 50.0)
 
     def test_glue_flap_in_width(self):
         w_no_glue = 2 * (L + W)

@@ -125,7 +125,7 @@ def mailer_flat_size(
     A tuck mailer has four body panels and two tuck flaps (top and bottom).
     When flattened:
       - Flat width  = 2 × (L + W) + glue flap (35 mm standard)
-      - Flat height = H + L + tuck allowance (25 mm per tuck flap)
+      - Flat height = H + tuck allowance (25 mm per tuck flap, top + bottom)
 
     .. note::
         This is a simplified formula for preliminary planning.  Tuck flap
@@ -148,12 +148,12 @@ def mailer_flat_size(
 
     Example:
         >>> mailer_flat_size(200, 100, 50)
-        (635.0, 125.0)
+        (635.0, 100.0)
     """
     _RSC_TUCK_ALLOWANCE_MM = 25.0   # 25 mm per tuck flap (planning estimate)
     _validate_dims(length, width, height)
     flat_w = 2 * (length + width) + _RSC_GLUE_FLAP_MM
-    flat_h = height + length + 2 * _RSC_TUCK_ALLOWANCE_MM
+    flat_h = height + 2 * _RSC_TUCK_ALLOWANCE_MM
     return round(flat_w, 2), round(flat_h, 2)
 
 

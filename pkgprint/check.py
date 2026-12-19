@@ -96,7 +96,7 @@ def _open_image(image_path: str):
     except ImportError:
         raise ImportError(
             "Pillow is required for pkgprint.check. "
-            "Install it with: pip install Pillow"
+            "Install it with: pip install 'pkgprint[check]'"
         )
 
 

@@ -5,16 +5,18 @@
 [![PyPI version](https://badge.fury.io/py/pkgprint.svg)](https://pypi.org/project/pkgprint/)
 [![Python 3.8+](https://img.shields.io/badge/python-3.8%2B-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-220%20passing-brightgreen.svg)](#testing--quality)
+[![Tests](https://github.com/Rishabh55122/pkgprint/actions/workflows/tests.yml/badge.svg)](https://github.com/Rishabh55122/pkgprint/actions/workflows/tests.yml)
+[![Downloads](https://static.pepy.tech/badge/pkgprint)](https://pepy.tech/project/pkgprint)
 
-`pkgprint` is a Python library for the fiddly arithmetic behind print and packaging production: unit conversions, colour model translations, standard paper and box sizes, bleed calculations, print-readiness file checking, WCAG colour contrast validation, and box dieline layout. It's built for developers who work with print pipelines, packaging design tools, or any application that touches commercial print — people who need correct, well-tested answers, not approximations. The core math is zero-dependency; Pillow is only pulled in when you actually check image files.
+`pkgprint` is a Python library for the fiddly arithmetic behind print and packaging production: unit conversions, colour model translations, standard paper and box sizes, bleed calculations, print-readiness file checking, WCAG colour contrast validation, and box dieline layout. It's built for developers who work with print pipelines, packaging design tools, or any application that touches commercial print — people who need correct, well-tested answers, not approximations. The core is zero-dependency; Pillow is an optional extra used only for image-file checking. It also ships a CLI for terminal preflight checks and SVG dieline generation.
 
 ---
 
 ## Installation
 
 ```bash
-pip install pkgprint
+pip install pkgprint            # zero-dependency core + CLI
+pip install "pkgprint[check]"   # + Pillow, for image-file checking
 ```
 
 ---
@@ -50,7 +52,7 @@ pkgprint.rsc_flat_size(300, 200, 150)               # (1035.0, 350)
 
 - **Zero-dependency core.** Unit conversions, colour math, paper sizes, bleed calculations — none of it needs an external package. Pillow is only imported when you call `check_dpi`, `check_color_mode`, or `check_dimensions`.
 - **Formulas from the field.** The WCAG relative luminance uses the exact sRGB gamma correction; RSC flat-size formulas match industry practice; paper sizes reference ISO 216 and ANSI standards. Shortcuts are flagged explicitly in docstrings.
-- **Rigorous tests.** 220+ tests covering normal cases, edge cases, and error paths. The suite caught a real production edge case during development: `2480 × 3508 px` — the widely-cited "A4 at 300 DPI" pixel count — actually resolves to 299.97 DPI due to mm→inch rounding, and fails a 300 DPI check. `pkgprint` ships the correct `2481 px` threshold.
+- **Rigorous tests.** 246 tests covering normal cases, edge cases, and error paths. The suite caught a real production edge case during development: `2480 × 3508 px` — the widely-cited "A4 at 300 DPI" pixel count — actually resolves to 299.97 DPI due to mm→inch rounding, and fails a 300 DPI check. `pkgprint` ships the correct `2481 px` threshold.
 - **MIT licensed, commercially free.** Use it in client projects, SaaS products, or internal tooling without restriction.
 
 ---
@@ -188,7 +190,7 @@ pkgprint.trim_size(95, 57)               # (89, 51)
 <details>
 <summary><strong>✅ check — Print-Readiness File Checker</strong></summary>
 
-Inspects an actual image file and reports whether it meets commercial print requirements. Requires **Pillow** (installed automatically with `pip install pkgprint`).
+Inspects an actual image file and reports whether it meets commercial print requirements. Requires **Pillow** — install with `pip install "pkgprint[check]"`.
 
 Each check returns a `CheckResult` with `.passed`, `.actual`, `.expected`, and `.message`. `full_report()` collects all three checks without raising on individual failures.
 
@@ -299,7 +301,7 @@ panels[0]         # Panel(name='front', width_mm=300, height_mm=150)
 panels[1]         # Panel(name='right side', width_mm=200, height_mm=150)
 
 # Tuck mailer: 200×100×50 mm
-pkgprint.mailer_flat_size(200, 100, 50)      # (635.0, 300.0)
+pkgprint.mailer_flat_size(200, 100, 50)      # (635.0, 100.0)
 pkgprint.panel_layout(200, 100, 50, style="Mailer")
 # 7 panels: front, right side, back, left side,
 #           top tuck flap, bottom tuck flap, glue flap
@@ -321,7 +323,7 @@ A client uploads a logo file intended for their US business card (89×51 mm). Be
 
 ## Testing & Quality
 
-`pkgprint` ships with **220 tests** across 7 test files, one per module. The suite covers:
+`pkgprint` ships with **246 tests**, run in CI on Python 3.9–3.13 for every push. The suite covers:
 
 - Normal operation, edge cases (zero bleed, exact threshold values), and error paths (wrong types, out-of-range inputs, missing files)
 - Both WCAG AA and AAA thresholds for all four normal/large text combinations
@@ -331,12 +333,44 @@ A client uploads a logo file intended for their US business card (89×51 mm). Be
 
 ---
 
+## Command-Line Interface
+
+Installing pkgprint also installs a `pkgprint` command:
+
+```bash
+# Preflight an image file (exit 0 = print-ready, 1 = failed, 2 = error)
+pkgprint check artwork.tif --size A4 --dpi 300
+pkgprint check artwork.png --width 89 --height 51 --mode RGB --json
+
+# Generate an SVG box dieline (cut + crease lines, panel labels, true mm scale)
+pkgprint dieline 300 200 150 --style RSC --bleed 3 --safe 5 -o box.svg
+
+# Look up a standard paper size
+pkgprint size A4
+```
+
+The exit code makes `pkgprint check` usable as a preflight gate in scripts and CI pipelines.
+
+## SVG Dielines
+
+```python
+import pkgprint
+
+svg = pkgprint.dieline_svg(300, 200, 150, style="RSC",
+                           bleed_mm=3, safe_mm=5, output="box.svg")
+```
+
+The SVG is drawn in true millimetre scale with solid cut lines, dashed crease lines, labelled panels with dimensions, optional bleed outline and safe-area insets — ready to open in Illustrator, Inkscape, or a browser.
+
+---
+
 ## Roadmap
 
-- **SVG dieline output** — generate production-ready flat dieline artwork directly from `panel_layout()` (v0.3.0)
+- **Imposition calculator** — how many pieces fit on a sheet, sheets needed, waste %
+- **Print cost estimator** — paper weight, wastage, and estimated job cost
+- **PDF preflight** — page/bleed boxes, embedded fonts, image DPI, CMYK checks
 - **Extended box styles** — crash-lock bottom, auto-bottom, five-panel wrap, and more
 - **Expanded paper standards** — JIS B-series, Japanese Shiroku-ban, additional envelope sizes
-- **CLI tool** — `pkgprint check artwork.tif --size A4 --dpi 300` for quick pre-flight from the terminal
 
 ---
 

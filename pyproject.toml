@@ -4,15 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pkgprint"
-version = "0.2.1"
+version = "0.3.0"
 description = "Print and packaging math utilities for developers"
 readme = "README.md"
 requires-python = ">=3.8"
 license = {text = "MIT"}
 authors = [{name = "Rishabh"}]
-dependencies = [
-    "Pillow>=9.0",
-]
+dependencies = []
 keywords = ["print", "packaging", "design", "cmyk", "dpi", "bleed", "typography"]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -34,11 +32,18 @@ Homepage = "https://github.com/Rishabh55122/pkgprint"
 "Bug Tracker" = "https://github.com/Rishabh55122/pkgprint/issues"
 
 [project.optional-dependencies]
+check = [
+    "Pillow>=9.0",
+]
 dev = [
     "pytest>=7.0",
+    "Pillow>=9.0",
     "build",
     "twine",
 ]
+
+[project.scripts]
+pkgprint = "pkgprint.cli:main"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
