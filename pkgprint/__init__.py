@@ -3,7 +3,8 @@ pkgprint — Print & packaging math utilities for developers.
 
 Provides unit conversions, color model conversions, standard paper/box sizes,
 bleed/margin calculations, print-readiness file checking, color accessibility
-checking, and dieline panel calculations.
+checking, dieline panel calculations, exact dimensions, imposition
+layout, and paper cost estimation.
 
 Example:
     >>> import pkgprint
@@ -21,8 +22,11 @@ from .check import CheckResult, PrintReport, check_dpi, check_color_mode, check_
 from .accessibility import ContrastResult, relative_luminance, contrast_ratio, check_wcag_compliance, suggest_darker_or_lighter
 from .dieline import Panel, rsc_flat_size, mailer_flat_size, panel_layout
 from .svg_dieline import dieline_svg
+from .dimensions import Dimension, Size, paper_dimensions
+from .imposition import ImpositionResult, impose, imposition_svg
+from .cost import CostEstimate, estimate_cost
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = [
     # units
     "mm_to_inches",
@@ -63,4 +67,15 @@ __all__ = [
     "mailer_flat_size",
     "panel_layout",
     "dieline_svg",
+    # dimensions (exact sizes)
+    "Dimension",
+    "Size",
+    "paper_dimensions",
+    # imposition
+    "ImpositionResult",
+    "impose",
+    "imposition_svg",
+    # cost
+    "CostEstimate",
+    "estimate_cost",
 ]

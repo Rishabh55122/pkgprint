@@ -4,6 +4,33 @@ All notable changes to pkgprint are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-25
+
+### Added
+- **Exact dimensions** (`dimensions` module): `Dimension` and `Size`
+  types stored as exact `Fraction` points — arithmetic and comparison
+  never round; rounding happens only in `format()` for display.
+  `paper_dimensions(name)` returns exact standard sizes (US/ANSI exact
+  in inches, ISO exact in ISO 216 mm). `paper_size()` is unchanged.
+- **Imposition calculator** (`imposition` module): `impose(page, sheet,
+  margin=, bleed=, gutter=, quantity=, grain=, unit=)` — copies per
+  sheet, columns × rows, rotation, waste %, sheets needed, copy
+  positions, grain warning, and `shortfall_points`: how much one more
+  column/row missed by. Exact-fit cases are reported as fits — two
+  Letter pages (612 pt each) on landscape Tabloid (1,224 pt) fit with
+  zero gutter; a 1 pt gutter reports a 1 pt shortfall. (From a user's
+  real layout feedback.)
+- **SVG imposition preview**: `imposition_svg(result)` renders the
+  sheet, margin, bleed outlines and placed copies at true mm scale.
+- **Paper cost estimator** (`cost` module): `estimate_cost()` with
+  wastage allowance and exact `Decimal` money, currency-neutral.
+- **CLI**: `pkgprint impose Letter Tabloid --landscape [--gutter 1
+  --unit pt] [--quantity N --price-per-sheet P --svg layout.svg]`
+  with `--json` output and exit codes (0 fits, 1 doesn't fit, 2 error).
+
+### Changed
+- Test count: 246 → 362
+
 ## [0.3.0] - 2026-12-19
 
 ### Added

@@ -8,7 +8,7 @@
 [![Tests](https://github.com/Rishabh55122/pkgprint/actions/workflows/tests.yml/badge.svg)](https://github.com/Rishabh55122/pkgprint/actions/workflows/tests.yml)
 [![Downloads](https://static.pepy.tech/badge/pkgprint)](https://pepy.tech/project/pkgprint)
 
-`pkgprint` is a Python library for the fiddly arithmetic behind print and packaging production: unit conversions, colour model translations, standard paper and box sizes, bleed calculations, print-readiness file checking, WCAG colour contrast validation, and box dieline layout. It's built for developers who work with print pipelines, packaging design tools, or any application that touches commercial print — people who need correct, well-tested answers, not approximations. The core is zero-dependency; Pillow is an optional extra used only for image-file checking. It also ships a CLI for terminal preflight checks and SVG dieline generation.
+`pkgprint` is a Python library for the fiddly arithmetic behind print and packaging production: unit conversions, colour model translations, standard paper and box sizes, bleed calculations, print-readiness file checking, WCAG colour contrast validation, box dieline layout, exact imposition calculation, and paper cost estimation. It's built for developers who work with print pipelines, packaging design tools, or any application that touches commercial print — people who need correct, well-tested answers, not approximations. The core is zero-dependency; Pillow is an optional extra used only for image-file checking. It also ships a CLI for terminal preflight checks and SVG dieline generation.
 
 ---
 
@@ -52,7 +52,7 @@ pkgprint.rsc_flat_size(300, 200, 150)               # (1035.0, 350)
 
 - **Zero-dependency core.** Unit conversions, colour math, paper sizes, bleed calculations — none of it needs an external package. Pillow is only imported when you call `check_dpi`, `check_color_mode`, or `check_dimensions`.
 - **Formulas from the field.** The WCAG relative luminance uses the exact sRGB gamma correction; RSC flat-size formulas match industry practice; paper sizes reference ISO 216 and ANSI standards. Shortcuts are flagged explicitly in docstrings.
-- **Rigorous tests.** 246 tests covering normal cases, edge cases, and error paths. The suite caught a real production edge case during development: `2480 × 3508 px` — the widely-cited "A4 at 300 DPI" pixel count — actually resolves to 299.97 DPI due to mm→inch rounding, and fails a 300 DPI check. `pkgprint` ships the correct `2481 px` threshold.
+- **Rigorous tests.** 362 tests covering normal cases, edge cases, and error paths. The suite caught a real production edge case during development: `2480 × 3508 px` — the widely-cited "A4 at 300 DPI" pixel count — actually resolves to 299.97 DPI due to mm→inch rounding, and fails a 300 DPI check. `pkgprint` ships the correct `2481 px` threshold.
 - **MIT licensed, commercially free.** Use it in client projects, SaaS products, or internal tooling without restriction.
 
 ---
@@ -68,6 +68,9 @@ pkgprint.rsc_flat_size(300, 200, 150)               # (1035.0, 350)
 | `check` | Image file print-readiness: DPI, colour mode, and dimension checks | 4 + 2 types |
 | `accessibility` | WCAG 2.1 contrast ratio checking and colour adjustment | 4 + 1 type |
 | `dieline` | Flat sheet and named panel layout for RSC and Mailer box styles | 3 + 1 type |
+| `dimensions` | Exact `Dimension`/`Size` types (Fraction points, round only for display) and exact standard sizes | 1 + 2 types |
+| `imposition` | Copies per sheet, rotation, waste %, shortfall in points, grain warning, SVG layout preview | 2 + 1 type |
+| `cost` | Paper cost with wastage allowance, exact Decimal money | 1 + 1 type |
 
 ---
 
@@ -313,6 +316,50 @@ pkgprint.panel_layout(200, 100, 50, style="Mailer")
 
 ---
 
+## Exact Dimensions & Imposition (v0.4.0)
+
+`paper_size("Letter")` returns `(216, 279)` mm — rounded for display. That rounding breaks fit calculations: US Letter is really 215.9 mm wide, so two copies need 431.8 mm, exactly the long edge of a Tabloid sheet. Double the rounded 216 and the same job looks 0.2 mm too wide. This came from a user's real layout: a printable puzzle at Letter size, laid out twice on one landscape Tabloid sheet.
+
+v0.4.0 keeps source dimensions exact through the calculation and rounds only for display. `Dimension` stores an exact `Fraction` of PostScript points (Letter = 612 × 792 pt), `paper_dimensions()` returns exact standard sizes (US sizes exact in inches, ISO sizes exact in ISO 216 millimetres), and `impose()` does the fit math with no rounding anywhere:
+
+```python
+import pkgprint
+
+pkgprint.paper_dimensions("Letter").width.mm        # 215.9 (exact)
+pkgprint.paper_size("Letter")                       # (216, 279) — unchanged, rounded mm
+
+result = pkgprint.impose("Letter", "Tabloid", sheet_orientation="landscape")
+result.copies_per_sheet                             # 2 — exact fit, zero waste
+result.waste_percent                                # 0.0
+
+# A 1 pt gutter drops it to one copy, and says by how much it missed:
+tight = pkgprint.impose("Letter", "Tabloid", sheet_orientation="landscape",
+                        gutter=1, unit="pt")
+tight.copies_per_sheet                              # 1
+tight.shortfall_points                              # 1.0
+
+# Page sizes can also come straight from a PDF box, in points:
+pkgprint.impose((612, 792), (1224, 792), unit="pt").copies_per_sheet   # 2
+```
+
+`impose()` also handles margins, bleed, gutters, 90° rotation (best layout wins, ties stay unrotated), sheet grain warnings, and quantities:
+
+```python
+layout = pkgprint.impose("A5", "A3", quantity=1000)
+layout.copies_per_sheet     # 4
+layout.sheets_needed        # 250
+
+cost = pkgprint.estimate_cost(layout, price_per_sheet="12.50",
+                              wastage_percent=5, currency="₹")
+cost.sheets_with_wastage    # 263
+cost.paper_cost             # Decimal('3287.50')
+cost.cost_per_copy          # Decimal('3.29')
+
+svg = pkgprint.imposition_svg(layout)   # true-mm SVG layout preview
+```
+
+---
+
 ## Real-World Use Case
 
 **Scenario: Preparing a client's business card artwork for print.**
@@ -323,7 +370,7 @@ A client uploads a logo file intended for their US business card (89×51 mm). Be
 
 ## Testing & Quality
 
-`pkgprint` ships with **246 tests**, run in CI on Python 3.10–3.13 for every push. The suite covers:
+`pkgprint` ships with **362 tests**, run in CI on Python 3.10–3.13 for every push. The suite covers:
 
 - Normal operation, edge cases (zero bleed, exact threshold values), and error paths (wrong types, out-of-range inputs, missing files)
 - Both WCAG AA and AAA thresholds for all four normal/large text combinations
@@ -347,6 +394,11 @@ pkgprint dieline 300 200 150 --style RSC --bleed 3 --safe 5 -o box.svg
 
 # Look up a standard paper size
 pkgprint size A4
+
+# Imposition: how many pages fit on a sheet (exact math, shortfall in points)
+pkgprint impose Letter Tabloid --landscape
+pkgprint impose Letter Tabloid --landscape --gutter 1 --unit pt
+pkgprint impose A5 A3 --quantity 1000 --price-per-sheet 12.50 --wastage 5 --svg layout.svg
 ```
 
 The exit code makes `pkgprint check` usable as a preflight gate in scripts and CI pipelines.
@@ -366,8 +418,7 @@ The SVG is drawn in true millimetre scale with solid cut lines, dashed crease li
 
 ## Roadmap
 
-- **Imposition calculator** — how many pieces fit on a sheet, sheets needed, waste %
-- **Print cost estimator** — paper weight, wastage, and estimated job cost
+- **Mixed-page imposition** — different page sizes (e.g. puzzle + answer keys) in one layout
 - **PDF preflight** — page/bleed boxes, embedded fonts, image DPI, CMYK checks
 - **Extended box styles** — crash-lock bottom, auto-bottom, five-panel wrap, and more
 - **Expanded paper standards** — JIS B-series, Japanese Shiroku-ban, additional envelope sizes
