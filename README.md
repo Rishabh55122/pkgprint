@@ -418,7 +418,8 @@ The SVG is drawn in true millimetre scale with solid cut lines, dashed crease li
 
 ## Roadmap
 
-- **Mixed-page imposition** — different page sizes (e.g. puzzle + answer keys) in one layout
+- **Repeat-each-page batching** — impose a multi-page document by repeating each page across its own sheet (page 1 twice on sheet 1, page 2 twice on sheet 2), so content that must stay separate, like puzzles and their answer keys, never shares a sheet. Suggested by a user in [Discussion #1](https://github.com/Rishabh55122/pkgprint/discussions/1)
+- **Mixed-page imposition** — different page sizes in one layout
 - **PDF preflight** — page/bleed boxes, embedded fonts, image DPI, CMYK checks
 - **Extended box styles** — crash-lock bottom, auto-bottom, five-panel wrap, and more
 - **Expanded paper standards** — JIS B-series, Japanese Shiroku-ban, additional envelope sizes
