@@ -20,6 +20,14 @@ and the project uses [Semantic Versioning](https://semver.org/).
   Letter pages (612 pt each) on landscape Tabloid (1,224 pt) fit with
   zero gutter; a 1 pt gutter reports a 1 pt shortfall. (From a user's
   real layout feedback.)
+- **Repeat-each-page batching**: `impose_batch(pages, sheet, quantity=)`
+  repeats each page of a multi-page document on its own sheet (page 1
+  twice on sheet 1, page 2 twice on sheet 2), so content that must
+  stay separate — a puzzle and its answer key — never shares a sheet.
+  `quantity` counts complete sets; per-page labels, mixed page sizes,
+  sheet totals and weighted waste included. CLI:
+  `pkgprint impose --pages Letter,Letter Tabloid --landscape
+  --repeat-each --quantity 100`. (Suggested in Discussion #1, Issue #2.)
 - **SVG imposition preview**: `imposition_svg(result)` renders the
   sheet, margin, bleed outlines and placed copies at true mm scale.
 - **Paper cost estimator** (`cost` module): `estimate_cost()` with
@@ -29,7 +37,7 @@ and the project uses [Semantic Versioning](https://semver.org/).
   with `--json` output and exit codes (0 fits, 1 doesn't fit, 2 error).
 
 ### Changed
-- Test count: 246 → 362
+- Test count: 246 → 387
 
 ## [0.3.0] - 2026-12-19
 

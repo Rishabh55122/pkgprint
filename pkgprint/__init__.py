@@ -23,7 +23,14 @@ from .accessibility import ContrastResult, relative_luminance, contrast_ratio, c
 from .dieline import Panel, rsc_flat_size, mailer_flat_size, panel_layout
 from .svg_dieline import dieline_svg
 from .dimensions import Dimension, Size, paper_dimensions
-from .imposition import ImpositionResult, impose, imposition_svg
+from .imposition import (
+    BatchImpositionResult,
+    BatchPageResult,
+    ImpositionResult,
+    impose,
+    impose_batch,
+    imposition_svg,
+)
 from .cost import CostEstimate, estimate_cost
 
 __version__ = "0.4.0"
@@ -73,7 +80,10 @@ __all__ = [
     "paper_dimensions",
     # imposition
     "ImpositionResult",
+    "BatchPageResult",
+    "BatchImpositionResult",
     "impose",
+    "impose_batch",
     "imposition_svg",
     # cost
     "CostEstimate",

@@ -31,7 +31,14 @@ from xml.sax.saxutils import escape
 
 from .dimensions import Dimension, Size, paper_dimensions
 
-__all__ = ["ImpositionResult", "impose", "imposition_svg"]
+__all__ = [
+    "ImpositionResult",
+    "BatchPageResult",
+    "BatchImpositionResult",
+    "impose",
+    "impose_batch",
+    "imposition_svg",
+]
 
 
 @dataclass(frozen=True)
@@ -318,6 +325,242 @@ def impose(
         gutter=gutter_d,
         quantity=quantity,
         positions=tuple(positions),
+    )
+
+
+# ---------------------------------------------------------------------------
+# Repeat-each-page batching
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class BatchPageResult:
+    """One page's layout inside a batch.
+
+    Attributes:
+        label: Page label (``"Page 1"`` etc. when not supplied).
+        result: The page's :class:`ImpositionResult` on its own sheet.
+        sheets_needed: Sheets for this page at the batch quantity
+            (one set when no quantity was given), or None when the
+            page does not fit.
+    """
+
+    label: str
+    result: ImpositionResult
+    sheets_needed: object  # int or None
+
+    @property
+    def copies_per_sheet(self):
+        return self.result.copies_per_sheet
+
+
+@dataclass(frozen=True)
+class BatchImpositionResult:
+    """Result of :func:`impose_batch` (repeat-each-page).
+
+    Attributes:
+        page_results: Tuple of :class:`BatchPageResult`, in page order.
+        total_sheets: Sheets for the whole job at ``quantity`` sets
+            (one set when quantity is None), or None when any page
+            does not fit.
+        sheets_for_one_set: Sheets for a single complete set, or None
+            when any page does not fit.
+        quantity: Complete sets requested, or None.
+        waste_percent: Waste weighted by sheets used per page (one
+            sheet per page when no quantity, or when a page does not
+            fit), 0–100.
+        fits: True when every page fits on the sheet.
+    """
+
+    page_results: tuple
+    total_sheets: object  # int or None
+    sheets_for_one_set: object  # int or None
+    quantity: object  # int or None
+    waste_percent: float
+    fits: bool
+
+    def summary(self):
+        """Human-readable multi-line summary, e.g. for CLI output."""
+        lines = []
+        for page in self.page_results:
+            r = page.result
+            if r.copies_per_sheet:
+                line = (
+                    f"{page.label}: {r.copies_per_sheet} copies/sheet "
+                    f"({r.columns} × {r.rows}"
+                    f"{', rotated' if r.rotated else ''}), "
+                    f"waste {r.waste_percent:.1f}%"
+                )
+                if page.sheets_needed is not None:
+                    line += f", {page.sheets_needed} sheets"
+            else:
+                line = (
+                    f"{page.label}: does not fit "
+                    f"(overshoots by {r.shortfall_points:g} pt)"
+                )
+            lines.append(line)
+        if self.fits:
+            if self.quantity is not None:
+                lines.append(
+                    f"{self.quantity} sets need {self.total_sheets} sheets "
+                    f"({self.sheets_for_one_set} sheets per set), "
+                    f"waste {self.waste_percent:.1f}%"
+                )
+            else:
+                lines.append(
+                    f"One set needs {self.sheets_for_one_set} sheets, "
+                    f"waste {self.waste_percent:.1f}%"
+                )
+        else:
+            lines.append("Batch does not fit: at least one page is too large.")
+        return "\n".join(lines)
+
+
+def _split_label(item, index):
+    """Return (label, spec) for a batch page item.
+
+    A ``(label, spec)`` pair has a string first element and a spec
+    that is not a bare number: ``("Puzzle", "Letter")``,
+    ``("Puzzle", (612, 792))``. A plain ``(width, height)`` size has
+    numbers (or Dimensions) first, so the two never collide.
+    """
+    if isinstance(item, (tuple, list)) and len(item) == 2 \
+            and isinstance(item[0], str) \
+            and not isinstance(item[1], (int, float)):
+        label, spec = item
+        if not label.strip():
+            raise ValueError("page label cannot be empty")
+        return label, spec
+    return f"Page {index}", item
+
+
+def impose_batch(
+    pages,
+    sheet,
+    margin=0,
+    bleed=0,
+    gutter=0,
+    quantity=None,
+    allow_rotation=True,
+    grain=None,
+    unit="mm",
+    sheet_orientation=None,
+    repeat_each=True,
+):
+    """Impose a multi-page document, repeating each page on its own sheet.
+
+    Each page gets its own sheet layout: page 1 repeated to fill
+    sheet 1, page 2 repeated to fill sheet 2, and so on. Pages never
+    share a sheet, which matters when content must stay separate —
+    a puzzle page and its answer key, for example, where a plain
+    two-up pairing would give the answers away.
+
+    Args:
+        pages: Sequence of page specs, each as accepted by
+            :func:`impose` (name, Size, or (width, height) tuple), or
+            a ``(label, spec)`` pair such as ``("Puzzle", "Letter")``
+            or ``("Answers", (612, 792))``. Unlabelled pages are
+            named ``"Page 1"``, ``"Page 2"``, ...
+        sheet: Sheet size, as in :func:`impose`.
+        margin, bleed, gutter, allow_rotation, grain, unit,
+            sheet_orientation: As in :func:`impose`, applied to
+            every page.
+        quantity: Number of complete sets wanted. Each page needs
+            ``quantity`` copies, so its sheets are
+            ``ceil(quantity / copies_per_sheet)``. When None, sheet
+            counts describe one set.
+        repeat_each: Only True is supported. Collation layouts
+            (pages sequenced across shared sheets) are not
+            implemented; False raises ValueError rather than guessing
+            at semantics.
+
+    Returns:
+        A :class:`BatchImpositionResult`. When a page does not fit,
+        ``fits`` is False and sheet totals are None; the page's
+        ``result.shortfall_points`` says by how much it overshoots.
+
+    Raises:
+        TypeError: For wrong argument types.
+        ValueError: For empty pages, invalid quantity, or
+            ``repeat_each=False``.
+        KeyError: For an unknown paper-size name.
+
+    Example:
+        >>> batch = impose_batch(
+        ...     [("Puzzle", "Letter"), ("Answers", "Letter")],
+        ...     "Tabloid", sheet_orientation="landscape", quantity=100)
+        >>> batch.total_sheets
+        100
+        >>> [p.sheets_needed for p in batch.page_results]
+        [50, 50]
+    """
+    if repeat_each is not True:
+        raise ValueError(
+            "only repeat_each=True is supported: each page is repeated "
+            "on its own sheet. Collation (pages sequenced across shared "
+            "sheets) is not implemented."
+        )
+    if isinstance(pages, (str, Size)) or not hasattr(pages, "__iter__"):
+        raise TypeError(
+            "pages must be a sequence of page specs, "
+            f"got {type(pages).__name__!r}"
+        )
+    items = list(pages)
+    if not items:
+        raise ValueError("pages cannot be empty")
+    if quantity is not None:
+        if isinstance(quantity, bool) or not isinstance(quantity, int):
+            raise TypeError(
+                f"quantity must be an integer, got {type(quantity).__name__!r}"
+            )
+        if quantity <= 0:
+            raise ValueError(f"quantity must be positive, got {quantity}")
+
+    sets = quantity if quantity is not None else 1
+    page_results = []
+    for index, item in enumerate(items, start=1):
+        label, spec = _split_label(item, index)
+        result = impose(
+            spec,
+            sheet,
+            margin=margin,
+            bleed=bleed,
+            gutter=gutter,
+            quantity=sets,
+            allow_rotation=allow_rotation,
+            grain=grain,
+            unit=unit,
+            sheet_orientation=sheet_orientation,
+        )
+        page_results.append(
+            BatchPageResult(
+                label=label, result=result, sheets_needed=result.sheets_needed
+            )
+        )
+
+    fits = all(p.result.copies_per_sheet > 0 for p in page_results)
+    if fits:
+        sheets_for_one_set = len(page_results)
+        total_sheets = sum(p.sheets_needed for p in page_results)
+        weights = [p.sheets_needed for p in page_results]
+    else:
+        sheets_for_one_set = None
+        total_sheets = None
+        weights = [1] * len(page_results)
+
+    # Sheet area is the same for every page, so weighting by sheets
+    # used is weighting by sheet area.
+    total_weight = sum(weights)
+    waste = sum(
+        w * p.result.waste_percent for w, p in zip(weights, page_results)
+    ) / total_weight
+
+    return BatchImpositionResult(
+        page_results=tuple(page_results),
+        total_sheets=total_sheets,
+        sheets_for_one_set=sheets_for_one_set,
+        quantity=quantity,
+        waste_percent=waste,
+        fits=fits,
     )
 
 

@@ -52,7 +52,7 @@ pkgprint.rsc_flat_size(300, 200, 150)               # (1035.0, 350)
 
 - **Zero-dependency core.** Unit conversions, colour math, paper sizes, bleed calculations — none of it needs an external package. Pillow is only imported when you call `check_dpi`, `check_color_mode`, or `check_dimensions`.
 - **Formulas from the field.** The WCAG relative luminance uses the exact sRGB gamma correction; RSC flat-size formulas match industry practice; paper sizes reference ISO 216 and ANSI standards. Shortcuts are flagged explicitly in docstrings.
-- **Rigorous tests.** 362 tests covering normal cases, edge cases, and error paths. The suite caught a real production edge case during development: `2480 × 3508 px` — the widely-cited "A4 at 300 DPI" pixel count — actually resolves to 299.97 DPI due to mm→inch rounding, and fails a 300 DPI check. `pkgprint` ships the correct `2481 px` threshold.
+- **Rigorous tests.** 387 tests covering normal cases, edge cases, and error paths. The suite caught a real production edge case during development: `2480 × 3508 px` — the widely-cited "A4 at 300 DPI" pixel count — actually resolves to 299.97 DPI due to mm→inch rounding, and fails a 300 DPI check. `pkgprint` ships the correct `2481 px` threshold.
 - **MIT licensed, commercially free.** Use it in client projects, SaaS products, or internal tooling without restriction.
 
 ---
@@ -69,7 +69,7 @@ pkgprint.rsc_flat_size(300, 200, 150)               # (1035.0, 350)
 | `accessibility` | WCAG 2.1 contrast ratio checking and colour adjustment | 4 + 1 type |
 | `dieline` | Flat sheet and named panel layout for RSC and Mailer box styles | 3 + 1 type |
 | `dimensions` | Exact `Dimension`/`Size` types (Fraction points, round only for display) and exact standard sizes | 1 + 2 types |
-| `imposition` | Copies per sheet, rotation, waste %, shortfall in points, grain warning, SVG layout preview | 2 + 1 type |
+| `imposition` | Copies per sheet, rotation, waste %, shortfall in points, grain warning, repeat-each-page batching, SVG layout preview | 3 + 3 types |
 | `cost` | Paper cost with wastage allowance, exact Decimal money | 1 + 1 type |
 
 ---
@@ -358,6 +358,22 @@ cost.cost_per_copy          # Decimal('3.29')
 svg = pkgprint.imposition_svg(layout)   # true-mm SVG layout preview
 ```
 
+For a multi-page document where pages must stay on separate sheets — the puzzle and its answer key — `impose_batch()` repeats each page across its own sheet. `quantity` counts complete sets:
+
+```python
+batch = pkgprint.impose_batch(
+    [("Puzzle", "Letter"), ("Answers", "Letter")],
+    "Tabloid", sheet_orientation="landscape", quantity=100,
+)
+batch.page_results[0].copies_per_sheet   # 2 — puzzle sheet
+batch.page_results[1].sheets_needed      # 50 — answer sheets
+batch.total_sheets                       # 100 sheets for 100 sets
+batch.waste_percent                      # 0.0
+print(batch.summary())
+```
+
+Pages can be labelled `(label, spec)` pairs or plain specs, and page sizes can differ within a batch. If a page does not fit, `batch.fits` is False and that page's shortfall says by how much.
+
 ---
 
 ## Real-World Use Case
@@ -370,7 +386,7 @@ A client uploads a logo file intended for their US business card (89×51 mm). Be
 
 ## Testing & Quality
 
-`pkgprint` ships with **362 tests**, run in CI on Python 3.10–3.13 for every push. The suite covers:
+`pkgprint` ships with **387 tests**, run in CI on Python 3.10–3.13 for every push. The suite covers:
 
 - Normal operation, edge cases (zero bleed, exact threshold values), and error paths (wrong types, out-of-range inputs, missing files)
 - Both WCAG AA and AAA thresholds for all four normal/large text combinations
@@ -399,6 +415,9 @@ pkgprint size A4
 pkgprint impose Letter Tabloid --landscape
 pkgprint impose Letter Tabloid --landscape --gutter 1 --unit pt
 pkgprint impose A5 A3 --quantity 1000 --price-per-sheet 12.50 --wastage 5 --svg layout.svg
+
+# Batch: repeat each page on its own sheet (puzzle and answers stay separate)
+pkgprint impose --pages Letter,Letter Tabloid --landscape --repeat-each --quantity 100 --labels Puzzle,Answers
 ```
 
 The exit code makes `pkgprint check` usable as a preflight gate in scripts and CI pipelines.
@@ -418,7 +437,6 @@ The SVG is drawn in true millimetre scale with solid cut lines, dashed crease li
 
 ## Roadmap
 
-- **Repeat-each-page batching** — impose a multi-page document by repeating each page across its own sheet (page 1 twice on sheet 1, page 2 twice on sheet 2), so content that must stay separate, like puzzles and their answer keys, never shares a sheet. Suggested by a user in [Discussion #1](https://github.com/Rishabh55122/pkgprint/discussions/1)
 - **Mixed-page imposition** — different page sizes in one layout
 - **PDF preflight** — page/bleed boxes, embedded fonts, image DPI, CMYK checks
 - **Extended box styles** — crash-lock bottom, auto-bottom, five-panel wrap, and more

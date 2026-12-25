@@ -9,6 +9,7 @@ Installed as the ``pkgprint`` console script::
     pkgprint size A4
     pkgprint impose Letter Tabloid --landscape --gutter 1 --unit pt
     pkgprint impose A5 A3 --quantity 1000 --price-per-sheet 12.50 --svg layout.svg
+    pkgprint impose --pages Letter,Letter Tabloid --landscape --repeat-each --quantity 100
 
 Exit codes: 0 = success / print-ready, 1 = check failed,
 2 = usage or file error. The exit code makes ``pkgprint check``
@@ -24,7 +25,7 @@ import sys
 from . import __version__
 from .check import full_report
 from .cost import estimate_cost
-from .imposition import impose, imposition_svg
+from .imposition import impose, impose_batch, imposition_svg
 from .dieline import mailer_flat_size, rsc_flat_size
 from .paper import paper_size
 from .svg_dieline import dieline_svg
@@ -66,8 +67,20 @@ def _build_parser() -> argparse.ArgumentParser:
     p_imp = sub.add_parser(
         "impose", help="Calculate how many pages fit on a sheet (exact math)."
     )
-    p_imp.add_argument("page", help='Page size name ("Letter") or WxH, e.g. 612x792')
-    p_imp.add_argument("sheet", help='Sheet size name ("Tabloid") or WxH')
+    p_imp.add_argument("page", nargs="?",
+                       help='Page size name ("Letter") or WxH, e.g. 612x792. '
+                            "With --pages, give only the sheet here.")
+    p_imp.add_argument("sheet", nargs="?",
+                       help='Sheet size name ("Tabloid") or WxH')
+    p_imp.add_argument("--pages",
+                       help="Comma-separated page sizes for a batch, "
+                            'e.g. "Letter,Letter" (each page on its own sheet)')
+    p_imp.add_argument("--labels",
+                       help='Comma-separated page labels for --pages, '
+                            'e.g. "Puzzle,Answers"')
+    p_imp.add_argument("--repeat-each", action="store_true",
+                       help="Repeat each page on its own sheet (batch mode; "
+                            "needs --pages)")
     p_imp.add_argument("--margin", type=float, default=0.0,
                        help="Unusable border on all sheet edges (default 0)")
     p_imp.add_argument("--bleed", type=float, default=0.0,
@@ -185,7 +198,132 @@ def _parse_size_arg(text, unit):
     return text
 
 
+def _cmd_impose_batch(args) -> int:
+    # With --pages, the single positional is the sheet.
+    sheet_arg = args.sheet if args.sheet is not None else args.page
+    if sheet_arg is None:
+        print("error: give a sheet size, e.g. "
+              "pkgprint impose --pages Letter,Letter Tabloid --repeat-each",
+              file=sys.stderr)
+        return 2
+    if args.sheet is not None:
+        print("error: with --pages, give only the sheet as positional",
+              file=sys.stderr)
+        return 2
+    if args.svg:
+        print("error: --svg is not supported for batch imposition",
+              file=sys.stderr)
+        return 2
+
+    page_args = [p.strip() for p in args.pages.split(",") if p.strip()]
+    if not page_args:
+        print("error: --pages needs at least one page size", file=sys.stderr)
+        return 2
+    labels = None
+    if args.labels:
+        labels = [label.strip() for label in args.labels.split(",")]
+        if len(labels) != len(page_args):
+            print(f"error: --labels has {len(labels)} labels for "
+                  f"{len(page_args)} pages", file=sys.stderr)
+            return 2
+    pages = [
+        (labels[i], _parse_size_arg(page_args[i], args.unit))
+        if labels else _parse_size_arg(page_args[i], args.unit)
+        for i in range(len(page_args))
+    ]
+
+    try:
+        batch = impose_batch(
+            pages,
+            _parse_size_arg(sheet_arg, args.unit),
+            margin=args.margin,
+            bleed=args.bleed,
+            gutter=args.gutter,
+            quantity=args.quantity,
+            allow_rotation=not args.no_rotation,
+            grain=args.grain,
+            unit=args.unit,
+            sheet_orientation="landscape" if args.landscape else None,
+            repeat_each=True,
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    cost = None
+    if args.price_per_sheet is not None:
+        if args.quantity is None:
+            print("error: --price-per-sheet needs --quantity", file=sys.stderr)
+            return 2
+        if not batch.fits:
+            print("error: cannot price a batch that does not fit",
+                  file=sys.stderr)
+            return 2
+        try:
+            cost = estimate_cost(
+                batch.total_sheets,
+                price_per_sheet=args.price_per_sheet,
+                wastage_percent=args.wastage,
+                currency=args.currency,
+            )
+        except (TypeError, ValueError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+
+    if args.json:
+        payload = {
+            "pages": page_args,
+            "sheet": sheet_arg,
+            "repeat_each": True,
+            "fits": batch.fits,
+            "quantity": batch.quantity,
+            "total_sheets": batch.total_sheets,
+            "sheets_for_one_set": batch.sheets_for_one_set,
+            "waste_percent": round(batch.waste_percent, 2),
+            "page_results": [
+                {
+                    "label": page.label,
+                    "copies_per_sheet": page.result.copies_per_sheet,
+                    "columns": page.result.columns,
+                    "rows": page.result.rows,
+                    "rotated": page.result.rotated,
+                    "waste_percent": round(page.result.waste_percent, 2),
+                    "shortfall_points": page.result.shortfall_points,
+                    "sheets_needed": page.sheets_needed,
+                    "grain_warning": page.result.grain_warning,
+                }
+                for page in batch.page_results
+            ],
+        }
+        if cost is not None:
+            payload["cost"] = {
+                "sheets_with_wastage": cost.sheets_with_wastage,
+                "paper_cost": str(cost.paper_cost),
+                "currency": cost.currency,
+            }
+        print(json.dumps(payload, indent=2))
+        return 0 if batch.fits else 1
+
+    print(batch.summary())
+    for page in batch.page_results:
+        if page.result.grain_warning:
+            print(f"Warning ({page.label}): {page.result.grain_warning}")
+    if cost is not None:
+        print(f"Paper cost: {cost.summary()}")
+    return 0 if batch.fits else 1
+
+
 def _cmd_impose(args) -> int:
+    if args.pages or args.repeat_each:
+        if not args.pages:
+            print("error: --repeat-each needs --pages, e.g. "
+                  "--pages Letter,Letter", file=sys.stderr)
+            return 2
+        return _cmd_impose_batch(args)
+    if args.page is None or args.sheet is None:
+        print("error: give page and sheet, e.g. pkgprint impose Letter Tabloid",
+              file=sys.stderr)
+        return 2
     try:
         result = impose(
             _parse_size_arg(args.page, args.unit),
