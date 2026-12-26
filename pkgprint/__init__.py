@@ -33,7 +33,7 @@ from .imposition import (
 )
 from .cost import CostEstimate, estimate_cost
 
-__version__ = "0.4.1"
+__version__ = "0.4.2"
 __all__ = [
     # units
     "mm_to_inches",

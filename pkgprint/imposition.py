@@ -523,7 +523,10 @@ def impose_batch(
             :func:`impose` (name, Size, or (width, height) tuple), or
             a ``(label, spec)`` pair such as ``("Puzzle", "Letter")``
             or ``("Answers", (612, 792))``. Unlabelled pages are
-            named ``"Page 1"``, ``"Page 2"``, ...
+            named ``"Page 1"``, ``"Page 2"``, ... Labels must be
+            unique (after stripping whitespace), including against
+            the automatic ``"Page N"`` names, because results such
+            as ``spare_copies`` are keyed by label.
         sheet: Sheet size, as in :func:`impose`.
         margin, bleed, gutter, allow_rotation, grain, unit,
             sheet_orientation: As in :func:`impose`, applied to
@@ -544,8 +547,8 @@ def impose_batch(
 
     Raises:
         TypeError: For wrong argument types.
-        ValueError: For empty pages, invalid quantity, or
-            ``repeat_each=False``.
+        ValueError: For empty pages, duplicate page labels,
+            invalid quantity, or ``repeat_each=False``.
         KeyError: For an unknown paper-size name.
 
     Example:
@@ -579,10 +582,25 @@ def impose_batch(
         if quantity <= 0:
             raise ValueError(f"quantity must be positive, got {quantity}")
 
+    # Labels key per-page results (spare_copies), so duplicates
+    # would silently overwrite each other. Reject them up front,
+    # including an explicit label colliding with an automatic
+    # "Page N" name. Comparison ignores surrounding whitespace.
+    labelled = [_split_label(item, index)
+                for index, item in enumerate(items, start=1)]
+    seen = set()
+    for label, _spec in labelled:
+        key = label.strip()
+        if key in seen:
+            raise ValueError(
+                f"duplicate page label {key!r}: page labels must be "
+                "unique, give each page its own label"
+            )
+        seen.add(key)
+
     sets = quantity if quantity is not None else 1
     page_results = []
-    for index, item in enumerate(items, start=1):
-        label, spec = _split_label(item, index)
+    for label, spec in labelled:
         result = impose(
             spec,
             sheet,

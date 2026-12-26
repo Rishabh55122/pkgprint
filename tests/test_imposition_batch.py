@@ -197,6 +197,35 @@ class TestErrors:
         with pytest.raises(ValueError):
             impose_batch([("", "Letter")], "Tabloid")
 
+    def test_duplicate_labels_rejected(self):
+        # Brian's case: Front,Front at 101 sets made
+        # total_spare_copies report 1 instead of 2, because the
+        # spare_copies dict is keyed by label.
+        with pytest.raises(ValueError, match="duplicate page label 'Front'"):
+            impose_batch(
+                [("Front", "Letter"), ("Front", "Letter")],
+                "Tabloid", sheet_orientation="landscape", quantity=101,
+            )
+
+    def test_duplicate_labels_whitespace_rejected(self):
+        with pytest.raises(ValueError, match="duplicate page label"):
+            impose_batch(
+                [("Front", "Letter"), (" Front ", "Letter")], "Tabloid",
+            )
+
+    def test_explicit_label_colliding_with_auto_label_rejected(self):
+        # Second page is unlabelled, so it becomes "Page 2".
+        with pytest.raises(ValueError, match="duplicate page label 'Page 2'"):
+            impose_batch([("Page 2", "Letter"), "Letter"], "Tabloid")
+
+    def test_unique_labels_still_work(self):
+        batch = impose_batch(
+            [("Front", "Letter"), ("Back", "Letter")],
+            "Tabloid", sheet_orientation="landscape", quantity=101,
+        )
+        assert batch.spare_copies == {"Front": 1, "Back": 1}
+        assert batch.total_spare_copies == 2
+
     def test_unknown_page_name(self):
         with pytest.raises(KeyError):
             impose_batch(["Nope"], "Tabloid")
@@ -276,6 +305,17 @@ class TestCliBatch:
         code = main(["impose", "Letter", "Tabloid", "--repeat-each"])
         assert code == 2
         assert "--pages" in capsys.readouterr().err
+
+    def test_duplicate_labels_exit_2(self, capsys):
+        code = main([
+            "impose", "--pages", "Letter,Letter", "Tabloid",
+            "--landscape", "--repeat-each", "--quantity", "101",
+            "--labels", "Front,Front", "--json",
+        ])
+        captured = capsys.readouterr()
+        assert code == 2
+        assert captured.out == ""
+        assert "duplicate page label 'Front'" in captured.err
 
     def test_label_count_mismatch_exit_2(self, capsys):
         code = main([

@@ -4,6 +4,18 @@ All notable changes to pkgprint are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] - 2026-12-26
+
+### Fixed
+- **Duplicate batch page labels**: `impose_batch()` now raises
+  `ValueError` ("duplicate page label ...: page labels must be
+  unique") when two pages share a label, including an explicit
+  label colliding with an automatic `Page N` name. Previously the
+  label-keyed `spare_copies` dict silently kept only the last page,
+  so `--labels Front,Front` at 101 sets reported
+  `total_spare_copies` 1 instead of 2. The CLI surfaces the error
+  and exits 2. (From Discussion #1 feedback on the 0.4.1 wheel.)
+
 ## [0.4.1] - 2026-12-26
 
 ### Fixed
