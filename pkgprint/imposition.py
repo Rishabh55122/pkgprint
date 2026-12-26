@@ -352,6 +352,22 @@ class BatchPageResult:
     def copies_per_sheet(self):
         return self.result.copies_per_sheet
 
+    @property
+    def spare_copies(self):
+        """Extra copies if every sheet is printed full, or None.
+
+        ``sheets_needed * copies_per_sheet - quantity``: at 101 sets
+        two-up, 51 sheets hold 102 copies, so 1 spare. Zero when the
+        quantity divides evenly. None when the page does not fit (or
+        no quantity is known). A shop can keep the spares as an extra
+        set or leave the last slots blank.
+        """
+        quantity = self.result.quantity
+        if self.sheets_needed is None or not self.copies_per_sheet \
+                or quantity is None:
+            return None
+        return self.sheets_needed * self.copies_per_sheet - quantity
+
 
 @dataclass(frozen=True)
 class BatchImpositionResult:
@@ -362,12 +378,16 @@ class BatchImpositionResult:
         total_sheets: Sheets for the whole job at ``quantity`` sets
             (one set when quantity is None), or None when any page
             does not fit.
-        sheets_for_one_set: Sheets for a single complete set, or None
-            when any page does not fit.
+        sheets_for_one_set: Sheets to print one complete set on its
+            own (each page on its own sheet, so one sheet per page),
+            or None when any page does not fit. This is not the
+            amortised sheets-per-set at ``quantity`` — at 101 sets
+            two-up the job is 102 sheets with spares, not 2 per set.
         quantity: Complete sets requested, or None.
-        waste_percent: Waste weighted by sheets used per page (one
-            sheet per page when no quantity, or when a page does not
-            fit), 0–100.
+        waste_percent: Full-sheet trim waste (sheet area not covered
+            by trim boxes on a full sheet), weighted by sheets used
+            per page, 0–100. It does not count spare copies on the
+            last sheet; see ``spare_copies``.
         fits: True when every page fits on the sheet.
     """
 
@@ -378,8 +398,48 @@ class BatchImpositionResult:
     waste_percent: float
     fits: bool
 
+    @property
+    def spare_copies(self):
+        """Spare copies per page label if printed full.
+
+        Dict of label → spare count for every page (0 when the
+        quantity divides evenly by copies per sheet), or None when
+        any page does not fit. With no quantity, counts describe
+        one set.
+        """
+        if not self.fits:
+            return None
+        return {p.label: p.spare_copies for p in self.page_results}
+
+    @property
+    def total_spare_copies(self):
+        """Total spare copies across all pages, or None if no fit."""
+        spares = self.spare_copies
+        return None if spares is None else sum(spares.values())
+
+    def _spare_text(self):
+        spares = [(p.label, p.spare_copies) for p in self.page_results
+                  if p.spare_copies]
+        if not spares:
+            return "no spare copies"
+        parts = [f"{count} spare {label}" for label, count in spares]
+        if len(parts) == 1:
+            joined = parts[0]
+        elif len(parts) == 2:
+            joined = f"{parts[0]} and {parts[1]}"
+        else:
+            joined = ", ".join(parts[:-1]) + f" and {parts[-1]}"
+        return f"{joined} if printed full"
+
     def summary(self):
-        """Human-readable multi-line summary, e.g. for CLI output."""
+        """Human-readable multi-line summary, e.g. for CLI output.
+
+        The closing line states sets, total sheets, spare copies
+        (when the quantity does not divide evenly) and full-sheet
+        trim waste, e.g. ``101 sets · 102 sheets total · 1 spare
+        Puzzle and 1 spare Answers if printed full · full-sheet
+        trim waste 0.0%``.
+        """
         lines = []
         for page in self.page_results:
             r = page.result
@@ -388,10 +448,17 @@ class BatchImpositionResult:
                     f"{page.label}: {r.copies_per_sheet} copies/sheet "
                     f"({r.columns} × {r.rows}"
                     f"{', rotated' if r.rotated else ''}), "
-                    f"waste {r.waste_percent:.1f}%"
+                    f"trim waste {r.waste_percent:.1f}%"
                 )
                 if page.sheets_needed is not None:
-                    line += f", {page.sheets_needed} sheets"
+                    noun = "sheet" if page.sheets_needed == 1 else "sheets"
+                    line += f", {page.sheets_needed} {noun}"
+                if page.spare_copies:
+                    noun = "copy" if page.spare_copies == 1 else "copies"
+                    line += (
+                        f", {page.spare_copies} spare {noun} "
+                        "if printed full"
+                    )
             else:
                 line = (
                     f"{page.label}: does not fit "
@@ -399,17 +466,14 @@ class BatchImpositionResult:
                 )
             lines.append(line)
         if self.fits:
-            if self.quantity is not None:
-                lines.append(
-                    f"{self.quantity} sets need {self.total_sheets} sheets "
-                    f"({self.sheets_for_one_set} sheets per set), "
-                    f"waste {self.waste_percent:.1f}%"
-                )
-            else:
-                lines.append(
-                    f"One set needs {self.sheets_for_one_set} sheets, "
-                    f"waste {self.waste_percent:.1f}%"
-                )
+            sets = self.quantity if self.quantity is not None else 1
+            set_noun = "set" if sets == 1 else "sets"
+            sheet_noun = "sheet" if self.total_sheets == 1 else "sheets"
+            lines.append(
+                f"{sets} {set_noun} · {self.total_sheets} {sheet_noun} "
+                f"total · {self._spare_text()} · "
+                f"full-sheet trim waste {self.waste_percent:.1f}%"
+            )
         else:
             lines.append("Batch does not fit: at least one page is too large.")
         return "\n".join(lines)

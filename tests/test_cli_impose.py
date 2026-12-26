@@ -79,8 +79,8 @@ class TestCliImpose:
         assert code == 0
         assert "Warning" in capsys.readouterr().out
 
-    def test_version_is_0_4_0(self, capsys):
+    def test_version_is_0_4_1(self, capsys):
         with pytest.raises(SystemExit) as exc:
             main(["--version"])
         assert exc.value.code == 0
-        assert "0.4.0" in capsys.readouterr().out
+        assert "0.4.1" in capsys.readouterr().out

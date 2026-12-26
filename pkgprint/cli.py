@@ -279,6 +279,8 @@ def _cmd_impose_batch(args) -> int:
             "quantity": batch.quantity,
             "total_sheets": batch.total_sheets,
             "sheets_for_one_set": batch.sheets_for_one_set,
+            "spare_copies": batch.spare_copies,
+            "total_spare_copies": batch.total_spare_copies,
             "waste_percent": round(batch.waste_percent, 2),
             "page_results": [
                 {
@@ -290,6 +292,7 @@ def _cmd_impose_batch(args) -> int:
                     "waste_percent": round(page.result.waste_percent, 2),
                     "shortfall_points": page.result.shortfall_points,
                     "sheets_needed": page.sheets_needed,
+                    "spare_copies": page.spare_copies,
                     "grain_warning": page.result.grain_warning,
                 }
                 for page in batch.page_results

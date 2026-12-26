@@ -4,6 +4,21 @@ All notable changes to pkgprint are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] - 2026-12-26
+
+### Fixed
+- **Batch summary on odd runs**: `impose_batch(...).summary()` no
+  longer reports an amortised "sheets per set" or bare "waste %"
+  when the quantity does not divide evenly by copies per sheet.
+  At 101 sets two-up it now reads `101 sets · 102 sheets total ·
+  1 spare Puzzle and 1 spare Answers if printed full · full-sheet
+  trim waste 0.0%`, so a quote shows the spare copies a shop can
+  keep or leave blank. New `spare_copies` on each
+  `BatchPageResult` and on the batch (label → count, plus
+  `total_spare_copies`), included in CLI `--json` output.
+  `sheets_for_one_set` is unchanged (sheets for one set printed on
+  its own). (From Discussion #1 feedback on the 0.4.0 wheel.)
+
 ## [0.4.0] - 2026-12-25
 
 ### Added

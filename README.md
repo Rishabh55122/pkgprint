@@ -52,7 +52,7 @@ pkgprint.rsc_flat_size(300, 200, 150)               # (1035.0, 350)
 
 - **Zero-dependency core.** Unit conversions, colour math, paper sizes, bleed calculations — none of it needs an external package. Pillow is only imported when you call `check_dpi`, `check_color_mode`, or `check_dimensions`.
 - **Formulas from the field.** The WCAG relative luminance uses the exact sRGB gamma correction; RSC flat-size formulas match industry practice; paper sizes reference ISO 216 and ANSI standards. Shortcuts are flagged explicitly in docstrings.
-- **Rigorous tests.** 387 tests covering normal cases, edge cases, and error paths. The suite caught a real production edge case during development: `2480 × 3508 px` — the widely-cited "A4 at 300 DPI" pixel count — actually resolves to 299.97 DPI due to mm→inch rounding, and fails a 300 DPI check. `pkgprint` ships the correct `2481 px` threshold.
+- **Rigorous tests.** 393 tests covering normal cases, edge cases, and error paths. The suite caught a real production edge case during development: `2480 × 3508 px` — the widely-cited "A4 at 300 DPI" pixel count — actually resolves to 299.97 DPI due to mm→inch rounding, and fails a 300 DPI check. `pkgprint` ships the correct `2481 px` threshold.
 - **MIT licensed, commercially free.** Use it in client projects, SaaS products, or internal tooling without restriction.
 
 ---
@@ -368,9 +368,15 @@ batch = pkgprint.impose_batch(
 batch.page_results[0].copies_per_sheet   # 2 — puzzle sheet
 batch.page_results[1].sheets_needed      # 50 — answer sheets
 batch.total_sheets                       # 100 sheets for 100 sets
-batch.waste_percent                      # 0.0
+batch.waste_percent                      # 0.0 — full-sheet trim waste
+batch.spare_copies                       # {'Puzzle': 0, 'Answers': 0}
 print(batch.summary())
+# Puzzle: 2 copies/sheet (2 × 1), trim waste 0.0%, 50 sheets
+# Answers: 2 copies/sheet (2 × 1), trim waste 0.0%, 50 sheets
+# 100 sets · 100 sheets total · no spare copies · full-sheet trim waste 0.0%
 ```
+
+When the quantity does not divide evenly, the summary reports the spare copies on the last sheets instead of an amortised sheets-per-set figure — at 101 sets: `101 sets · 102 sheets total · 1 spare Puzzle and 1 spare Answers if printed full · full-sheet trim waste 0.0%`. Keep the spares as an extra set or leave the last slots blank; `batch.spare_copies` (and each page's `spare_copies`) gives the counts, and the CLI `--json` output includes them.
 
 Pages can be labelled `(label, spec)` pairs or plain specs, and page sizes can differ within a batch. If a page does not fit, `batch.fits` is False and that page's shortfall says by how much.
 
@@ -386,7 +392,7 @@ A client uploads a logo file intended for their US business card (89×51 mm). Be
 
 ## Testing & Quality
 
-`pkgprint` ships with **387 tests**, run in CI on Python 3.10–3.13 for every push. The suite covers:
+`pkgprint` ships with **393 tests**, run in CI on Python 3.10–3.13 for every push. The suite covers:
 
 - Normal operation, edge cases (zero bleed, exact threshold values), and error paths (wrong types, out-of-range inputs, missing files)
 - Both WCAG AA and AAA thresholds for all four normal/large text combinations

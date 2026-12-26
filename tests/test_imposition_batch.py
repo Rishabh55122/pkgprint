@@ -48,6 +48,40 @@ class TestBriansBatch:
         assert [p.sheets_needed for p in batch.page_results] == [51, 51]
         assert batch.total_sheets == 102
 
+    def test_hundred_sets_no_spares(self):
+        batch = impose_batch(
+            [("Puzzle", "Letter"), ("Answers", "Letter")],
+            "Tabloid", sheet_orientation="landscape", quantity=100,
+        )
+        assert [p.spare_copies for p in batch.page_results] == [0, 0]
+        assert batch.spare_copies == {"Puzzle": 0, "Answers": 0}
+        assert batch.total_spare_copies == 0
+        text = batch.summary()
+        assert "100 sets · 100 sheets total · no spare copies" in text
+        assert "full-sheet trim waste 0.0%" in text
+
+    def test_odd_run_reports_spares(self):
+        # Brian's case: 101 sets two-up needs 51 + 51 sheets; printed
+        # full that is one spare puzzle and one spare key. The old
+        # summary said "2 sheets per set, waste 0.0%", which misreads
+        # when quoting the job.
+        batch = impose_batch(
+            [("Puzzle", "Letter"), ("Answers", "Letter")],
+            "Tabloid", sheet_orientation="landscape", quantity=101,
+        )
+        assert [p.spare_copies for p in batch.page_results] == [1, 1]
+        assert batch.spare_copies == {"Puzzle": 1, "Answers": 1}
+        assert batch.total_spare_copies == 2
+        text = batch.summary()
+        assert (
+            "101 sets · 102 sheets total · 1 spare Puzzle and "
+            "1 spare Answers if printed full · "
+            "full-sheet trim waste 0.0%"
+        ) in text
+        assert "sheets per set" not in text
+        assert "Puzzle: 2 copies/sheet (2 × 1), trim waste 0.0%, " \
+            "51 sheets, 1 spare copy if printed full" in text
+
     def test_no_quantity_describes_one_set(self):
         batch = impose_batch(
             ["Letter", "Letter"], "Tabloid", sheet_orientation="landscape"
@@ -64,7 +98,18 @@ class TestBriansBatch:
         )
         text = batch.summary()
         assert "Puzzle: 2 copies/sheet" in text
-        assert "100 sets need 100 sheets" in text
+        assert "100 sets · 100 sheets total" in text
+
+    def test_no_quantity_summary_counts_one_set_spares(self):
+        batch = impose_batch(
+            [("Puzzle", "Letter"), ("Answers", "Letter")],
+            "Tabloid", sheet_orientation="landscape",
+        )
+        assert batch.spare_copies == {"Puzzle": 1, "Answers": 1}
+        text = batch.summary()
+        assert "1 set · 2 sheets total" in text
+        assert "1 spare Puzzle and 1 spare Answers if printed full" in text
+        assert "1 sheet," in text  # singular, not "1 sheets"
 
 
 class TestLabelsAndSpecs:
@@ -95,6 +140,17 @@ class TestLabelsAndSpecs:
         assert batch.total_sheets == 75
         assert 0 < batch.waste_percent < 5
 
+    def test_spares_differ_per_page_size(self):
+        # 101 sets: A5 four-up -> 26 sheets (104 slots, 3 spare);
+        # A4 two-up -> 51 sheets (102 slots, 1 spare).
+        batch = impose_batch(
+            [("Small", "A5"), ("Large", "A4")], "A3", quantity=101
+        )
+        assert batch.spare_copies == {"Small": 3, "Large": 1}
+        assert batch.total_spare_copies == 4
+        assert "3 spare Small and 1 spare Large if printed full" \
+            in batch.summary()
+
 
 class TestNoFit:
     def test_page_too_large(self):
@@ -109,6 +165,9 @@ class TestNoFit:
         assert batch.page_results[1].sheets_needed is None
         assert batch.page_results[1].result.copies_per_sheet == 0
         assert batch.page_results[1].result.shortfall_points > 0
+        assert batch.page_results[1].spare_copies is None
+        assert batch.spare_copies is None
+        assert batch.total_spare_copies is None
         assert "does not fit" in batch.summary()
 
 
@@ -154,7 +213,19 @@ class TestCliBatch:
         assert code == 0
         assert "Puzzle: 2 copies/sheet" in out
         assert "Answers: 2 copies/sheet" in out
-        assert "100 sets need 100 sheets" in out
+        assert "100 sets · 100 sheets total · no spare copies" in out
+
+    def test_repeat_each_odd_run_text(self, capsys):
+        code = main([
+            "impose", "--pages", "Letter,Letter", "Tabloid",
+            "--landscape", "--repeat-each", "--quantity", "101",
+            "--labels", "Puzzle,Answers",
+        ])
+        out = capsys.readouterr().out
+        assert code == 0
+        assert "101 sets · 102 sheets total" in out
+        assert "1 spare Puzzle and 1 spare Answers if printed full" in out
+        assert "full-sheet trim waste 0.0%" in out
 
     def test_repeat_each_json(self, capsys):
         code = main([
@@ -167,6 +238,22 @@ class TestCliBatch:
         assert payload["total_sheets"] == 100
         assert payload["sheets_for_one_set"] == 2
         assert [p["sheets_needed"] for p in payload["page_results"]] == [50, 50]
+        assert payload["spare_copies"] == {"Page 1": 0, "Page 2": 0}
+        assert payload["total_spare_copies"] == 0
+        assert [p["spare_copies"] for p in payload["page_results"]] == [0, 0]
+
+    def test_repeat_each_odd_run_json(self, capsys):
+        code = main([
+            "impose", "--pages", "Letter,Letter", "Tabloid",
+            "--landscape", "--repeat-each", "--quantity", "101",
+            "--labels", "Puzzle,Answers", "--json",
+        ])
+        payload = json.loads(capsys.readouterr().out)
+        assert code == 0
+        assert payload["total_sheets"] == 102
+        assert payload["spare_copies"] == {"Puzzle": 1, "Answers": 1}
+        assert payload["total_spare_copies"] == 2
+        assert [p["spare_copies"] for p in payload["page_results"]] == [1, 1]
 
     def test_batch_gutter_pt(self, capsys):
         code = main([
